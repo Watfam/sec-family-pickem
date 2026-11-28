@@ -50,7 +50,18 @@ body{margin:0;background:var(--bg);font-family:'Inter',sans-serif;color:var(--in
   .predict-table th, .drawer-head, .modal-head{color:#fff !important;}
 }
 .shell{display:grid;grid-template-columns:230px 1fr;min-height:100vh;min-height:100dvh;}
-@media (max-width:860px){.shell{grid-template-columns:1fr;}}
+/* Tablet (iPad portrait etc., 761-1024px): keep the sidebar as a slim left rail
+   instead of stacking it above the content; phones (<=760px) use the bottom tab bar. */
+@media (min-width:761px){
+  .side{position:sticky;top:0;height:100vh;height:100dvh;overflow-y:auto;align-self:start;}
+}
+@media (min-width:761px) and (max-width:1024px){
+  .shell{grid-template-columns:184px 1fr;}
+  .side{padding:18px 12px;}
+  .brand{margin-bottom:18px;}
+  .nav button{padding:10px 10px;font-size:13px;}
+  .main{padding:20px 18px 60px;min-width:0;}
+}
 
 .side{background:var(--navy);color:#fff;padding:22px 16px;display:flex;flex-direction:column;}
 .brand{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;margin-bottom:26px;padding:6px 4px 0;}
