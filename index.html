@@ -139,6 +139,17 @@ table.st th.sticky1{background:var(--navy);z-index:3;}
 table.st .sticky2{position:sticky;left:40px;background:#fff;z-index:1;text-align:left;box-shadow:2px 0 4px rgba(0,0,0,.05);min-width:150px;}
 table.st th.sticky2{background:var(--navy);z-index:3;}
 table.st tr:nth-child(even) td.sticky1, table.st tr:nth-child(even) td.sticky2{background:#FAFAF8;}
+.champ-banner{display:flex;align-items:center;gap:18px;background:linear-gradient(135deg,#22356B 0%,#2d4590 100%);color:#fff;border-radius:14px;padding:20px 22px;margin-bottom:16px;border:2px solid #FBCE28;box-shadow:0 6px 20px rgba(34,53,107,.35);}
+.cb-trophy{font-size:64px;line-height:1;flex:none;filter:drop-shadow(0 2px 6px rgba(0,0,0,.35));}
+.cb-tag{font-size:11px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:#FBCE28;}
+.cb-name{font-family:'Anton',sans-serif;font-size:32px;line-height:1.1;margin:4px 0 2px;color:#fff;}
+.cb-stats{font-size:14px;font-weight:600;color:#DDE4F2;}
+.cb-note{font-size:12.5px;color:#C9D3E4;margin-top:8px;line-height:1.45;}
+.cb-note b{color:#FBCE28;}
+.cb-runners{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:12.5px;font-weight:600;color:#C9D3E4;}
+@media (max-width:520px){.champ-banner{flex-direction:column;text-align:center;padding:18px 14px;}.cb-name{font-size:26px;}.cb-trophy{font-size:52px;}.cb-runners{justify-content:center;}}
+table.st tr.champ-row td{background:#FFF6D6 !important;}
+table.st tr.champ-row td.sticky1, table.st tr.champ-row td.sticky2{background:#FFF1BD !important;}
 .rank-chip{display:inline-block;min-width:22px;padding:2px 6px;border-radius:5px;background:var(--navy);color:#fff;font-weight:800;font-size:11px;}
 .rank-chip.g{background:#FBCE28;color:#4A3A08;} .rank-chip.s{background:#C0C0C0;color:#3a3a3a;} .rank-chip.b{background:#CD7F32;color:#fff;}
 .pl-name{font-weight:700;font-size:12px;} .pl-team{font-size:10px;color:var(--muted);}
@@ -788,6 +799,7 @@ table.heat td.trend{font-weight:700;}
         <div><h1>Standings</h1><div class="sub">Full season at a glance &mdash; rank, record, and every week's movement in one table</div></div>
       </div>
       <div class="screenshot-target">
+        <div id="champBanner"></div>
         <div class="movers-wrap" id="moversWrap"></div>
         <div class="st-scroll"><table class="st" id="standingsTable"></table></div>
         <div class="scroll-hint">&#8592; Swipe the table sideways to see every week &middot; rank and name stay pinned</div>
@@ -985,6 +997,19 @@ function buildWeekSnapshots(){
     // rank by points, ties broken by name for stability week to week
     scored.sort((a,b)=> b.pts-a.pts || a.name.localeCompare(b.name));
     attachCompetitionRank(scored, p=>p.pts);
+    // Final standings: a tie for 1st is broken by the SEC Champion pick.
+    if(w===TOTAL_WEEKS && SEASON_COMPLETE){
+      const top = scored.filter(p=>p.rank===1);
+      if(top.length>1){
+        const right = top.filter(p=>SEASON.champ[p.name]===SEC_CHAMPION);
+        if(right.length>0 && right.length<top.length){
+          const wrong = top.filter(p=>!right.includes(p));
+          right.forEach(p=>{p.rank=1; p.tiebreakWin=true;});
+          wrong.forEach(p=>{p.rank=right.length+1;});
+          scored.sort((a,b)=> a.rank-b.rank || b.pts-a.pts || a.name.localeCompare(b.name));
+        }
+      }
+    }
     weekSnapshots[w] = scored;
   }
 }
@@ -1059,7 +1084,9 @@ const champPicks = SEASON.champ;
 const CHAMP_COLORS = {
   "Georgia":"#BA0C2F","Texas":"#BF5700","Auburn":"#03244D","Texas A&M":"#500000","Ole Miss":"#14213D","LSU":"#461D7C",
 };
-const CHAMPION_DECIDED = false; // flip true (and set the actual champ) once the SEC title game is final
+const CHAMPION_DECIDED = true;   // SEC title game is final
+const SEC_CHAMPION = 'Georgia'; // Georgia 34, Texas 17 (Dec 5, 2026)
+const SEASON_COMPLETE = SEASON.games.every(g=>g.winner);
 
 function rankHeatColor(rank, n){
   // green (best/low rank) -> yellow -> red (worst/high rank)
@@ -1103,13 +1130,32 @@ function goToScorecard(name){
   if(sel){ sel.value = name; refreshScorecardView(); }
 }
 
+function renderChampBanner(roster){
+  const el = document.getElementById('champBanner');
+  if(!el) return;
+  if(!SEASON_COMPLETE){ el.innerHTML=''; return; }
+  const champ = roster.find(p=>p.rank===1);
+  const tied = roster.filter(p=>p.pts===champ.pts && p!==champ);
+  const runners = roster.filter(p=>p.rank>1).slice(0,2);
+  const tb = champ.tiebreakWin && tied.length
+    ? `<div class="cb-note">Tied with ${tied.map(t=>t.name.replace(/ \(.*\)/,'')).join(' &amp; ')} at ${champ.pts} points &mdash; won the tiebreaker by picking <b>${SEC_CHAMPION}</b> to win the SEC Championship.</div>` : '';
+  el.innerHTML = `<div class="champ-banner">
+    <div class="cb-trophy">&#127942;</div>
+    <div class="cb-body">
+      <div class="cb-tag">2026 Palmer Family Pick'em Champion</div>
+      <div class="cb-name">${champ.name}</div>
+      <div class="cb-stats">${champ.pts} correct picks &middot; ${champ.record} record</div>
+      ${tb}
+      <div class="cb-runners">${runners.map(r=>`<span>${r.rank===2?'&#129352;':'&#129353;'} ${r.name} &middot; ${r.pts}</span>`).join('')}</div>
+    </div></div>`;
+}
 function renderStandingsTable(){
   const n = baseRoster.length;
   const roster = enrichWeek(CURRENT_WEEK);
   const table = document.getElementById('standingsTable');
   let head = `<tr>
     <th class="sticky1">Rank</th><th class="sticky2">Player</th>
-    <th>Total<br>Points</th><th>Games</th>${CHAMPION_DECIDED ? '<th>Champ<br>Bonus</th>' : ''}<th>Champ<br>Pick</th>`;
+    <th>Total<br>Points</th><th>Games</th><th>Champ<br>Pick</th>`;
   for(let w=1; w<=TOTAL_WEEKS; w++) head += `<th class="wk">Wk ${w}<br>Rank</th>`;
   head += `<th>Percentile</th><th>% Poss.<br>Points</th><th>W-L</th></tr>`;
 
@@ -1137,13 +1183,12 @@ function renderStandingsTable(){
     const inCellar = cellarSet.has(p.name);
     const isFirstCellarRow = inCellar && !cellarStarted;
     if(inCellar) cellarStarted = true;
-    body += `<tr class="${inCellar?'cellar-row':''} ${isFirstCellarRow?'cellar-start':''}">
-      <td class="sticky1">${isFirstCellarRow?'<div class="cellar-tag">THE CELLAR &darr;</div>':''}<span class="rank-chip ${rankCls}">${rank}</span></td>
+    body += `<tr class="${inCellar?'cellar-row':''} ${isFirstCellarRow?'cellar-start':''} ${(SEASON_COMPLETE&&rank===1)?'champ-row':''}">
+      <td class="sticky1">${isFirstCellarRow?'<div class="cellar-tag">THE CELLAR &darr;</div>':''}<span class="rank-chip ${rankCls}">${(SEASON_COMPLETE&&rank===1)?'&#127942; ':''}${rank}</span></td>
       <td class="sticky2"><div class="pl-name"><a href="javascript:void(0)" onclick="goToScorecard('${p.name.replace(/'/g,"\\'")}')" class="pl-name-link">${p.name}</a></div><div class="pl-team">${p.team}</div></td>
       <td><span class="tot-pts">${p.pts}</span></td>
       <td>${games}</td>
-      ${CHAMPION_DECIDED ? '<td style="color:var(--muted);">Pending</td>' : ''}
-      <td><span class="champ-chip" style="background:${champColor}">${champPicks[p.name]||'\u2013'}</span></td>
+      <td><span class="champ-chip" style="background:${champColor}">${champPicks[p.name]||'\u2013'}${champPicks[p.name]===SEC_CHAMPION?' &#10003;':''}</span></td>
       ${weekCells}
       <td class="pct-cell">${percentile}</td>
       <td class="pct-cell">${pctPoss}%</td>
@@ -1151,6 +1196,7 @@ function renderStandingsTable(){
     </tr>`;
   });
   table.innerHTML = head + body;
+  renderChampBanner(roster);
   document.getElementById('stLegendSw').innerHTML =
     [1, Math.round(n*0.25), Math.round(n*0.5), Math.round(n*0.75), n].map(r=>`<div class="sw" style="background:${rankHeatColor(r,n)}"></div>`).join('');
 }
@@ -1314,8 +1360,8 @@ function updateProgress(){
 // so entering one result updates standings/analytics/everything immediately.
 function updateWeekLabels(){
   document.getElementById('sfPlayers').textContent = `${SEASON.roster.length} players`;
-  document.getElementById('sfWeek').textContent = `Week ${Math.max(CURRENT_WEEK,1)} of ${TOTAL_WEEKS}`;
-  document.getElementById('mhWeek').textContent = `Week ${Math.max(CURRENT_WEEK,1)} \u00b7 ${SEASON.roster.length} players`;
+  document.getElementById('sfWeek').textContent = SEASON_COMPLETE ? 'Season complete \u00b7 Final' : `Week ${Math.max(CURRENT_WEEK,1)} of ${TOTAL_WEEKS}`;
+  document.getElementById('mhWeek').textContent = `${SEASON_COMPLETE?'Final':'Week '+Math.max(CURRENT_WEEK,1)} \u00b7 ${SEASON.roster.length} players`;
 }
 
 function refreshAfterDataChange(opts){
@@ -1501,7 +1547,10 @@ function buildStories(){
       body:`Now sitting at #${riser.rank}, riding one of the best single-week runs of the season so far.`
     });
   }
-  stories.push({
+  stories.push(SEASON_COMPLETE ? {
+    tag:`Season champion`, headline:`${leader.name} wins the 2026 Palmer Pick'em`,
+    body:`${leader.pts} points and a ${leader.record} record to take the title${leader.tiebreakWin?` &mdash; edging a tie at the top on the SEC Champion tiebreaker (${SEC_CHAMPION})`:''}.`
+  } : {
     tag:`Championship race`, headline:`${leader.name} holds the top spot`,
     body:`${leader.pts} points and a ${leader.record} record &mdash; the field is chasing, but no one's caught up yet.`
   });
@@ -1622,8 +1671,15 @@ function renderOverview(){
     <div class="ov-mini-row"><span class="r">${p.rank}</span><span>${p.name}</span><span class="p">${p.pts}</span></div>
   `).join('');
 
-  const marquee = upcoming.slice(0,6);
-  document.getElementById('ovGames').innerHTML = marquee.map(g=>`
+  if(SEASON_COMPLETE){
+    const h3 = document.querySelector('#ovGames').closest('.ov-card').querySelector('h3');
+    h3.innerHTML = `Final week results <a data-goto="results">See all &rarr;</a>`;
+    document.getElementById('ovGames').innerHTML = SEASON.games.filter(g=>g.week===TOTAL_WEEKS).slice(0,6).map(g=>{
+      const loser = g.winner===g.a?g.b:g.a;
+      return `<div class="ov-game"><span>${g.winner} def. ${loser}</span><span class="split">${g.score||''}</span></div>`;
+    }).join('');
+  } else
+  document.getElementById('ovGames').innerHTML = upcoming.slice(0,6).map(g=>`
     <div class="ov-game"><span>${g.a} vs ${g.b}</span><span class="split">${g.pctA}% / ${100-g.pctA}%</span></div>
   `).join('');
 
@@ -1642,7 +1698,7 @@ function renderOverview(){
     <div class="ov-hero"><div class="n">${computeConsensusAccuracy()}%</div><div class="l">CONSENSUS ACCURACY</div></div>
     <div class="ov-hero"><div class="n">${roster[0].pts}</div><div class="l">LEADER'S POINTS</div></div>
     <div class="ov-hero"><div class="n">${weeklyResults[CURRENT_WEEK]?.filter(g=>g.winner && g.winner!==g.favorite).length || 0}</div><div class="l">UPSETS THIS WEEK</div></div>
-    <div class="ov-hero"><div class="n">Wk ${CURRENT_WEEK}</div><div class="l">OF ${TOTAL_WEEKS}</div></div>
+    <div class="ov-hero"><div class="n">${SEASON_COMPLETE?'FINAL':'Wk '+CURRENT_WEEK}</div><div class="l">${SEASON_COMPLETE?'SEASON COMPLETE':'OF '+TOTAL_WEEKS}</div></div>
   `;
 
   const selfSel = document.getElementById('ovScorecardSelect');
@@ -1659,8 +1715,10 @@ function renderOverview(){
       <span><span class="badge ${incomplete.length?'':'ok'}">${incomplete.length}</span>Incomplete submissions</span>
     </div>
     <div class="ov-attn-row">
-      <span><span class="badge ${pendingEntry?'':'ok'}">${pendingEntry}</span>Week ${ENTRY_WEEK} results not yet entered</span>
-      <a data-goto="enter">Enter now &rarr;</a>
+      ${SEASON_COMPLETE
+        ? `<span><span class="badge ok">${SEASON.games.length}</span>of ${SEASON.games.length} games scored &mdash; season complete</span>`
+        : `<span><span class="badge ${pendingEntry?'':'ok'}">${pendingEntry}</span>Week ${ENTRY_WEEK} results not yet entered</span>
+      <a data-goto="enter">Enter now &rarr;</a>`}
     </div>
     <div class="ov-attn-row">
       <span><span class="badge ok">${roster.length}</span>Total players loaded</span>
