@@ -997,18 +997,15 @@ function buildWeekSnapshots(){
     // rank by points, ties broken by name for stability week to week
     scored.sort((a,b)=> b.pts-a.pts || a.name.localeCompare(b.name));
     attachCompetitionRank(scored, p=>p.pts);
-    // Final standings: a tie for 1st is broken by the SEC Champion pick.
+    // Final standings: correct SEC Champion pick is worth CHAMP_BONUS points (per family rules).
     if(w===TOTAL_WEEKS && SEASON_COMPLETE){
-      const top = scored.filter(p=>p.rank===1);
-      if(top.length>1){
-        const right = top.filter(p=>SEASON.champ[p.name]===SEC_CHAMPION);
-        if(right.length>0 && right.length<top.length){
-          const wrong = top.filter(p=>!right.includes(p));
-          right.forEach(p=>{p.rank=1; p.tiebreakWin=true;});
-          wrong.forEach(p=>{p.rank=right.length+1;});
-          scored.sort((a,b)=> a.rank-b.rank || b.pts-a.pts || a.name.localeCompare(b.name));
-        }
-      }
+      scored.forEach(p=>{
+        p.gamePts = p.pts;
+        p.champPts = SEASON.champ[p.name]===SEC_CHAMPION ? CHAMP_BONUS : 0;
+        p.pts = p.gamePts + p.champPts;
+      });
+      scored.sort((a,b)=> b.pts-a.pts || a.name.localeCompare(b.name));
+      attachCompetitionRank(scored, p=>p.pts);
     }
     weekSnapshots[w] = scored;
   }
@@ -1085,6 +1082,7 @@ const CHAMP_COLORS = {
   "Georgia":"#BA0C2F","Texas":"#BF5700","Auburn":"#03244D","Texas A&M":"#500000","Ole Miss":"#14213D","LSU":"#461D7C",
 };
 const CHAMPION_DECIDED = true;   // SEC title game is final
+const CHAMP_BONUS = 7;          // points for picking the SEC champion (matches 2025 family results)
 const SEC_CHAMPION = 'Georgia'; // Georgia 34, Texas 17 (Dec 5, 2026)
 const SEASON_COMPLETE = SEASON.games.every(g=>g.winner);
 
@@ -1137,14 +1135,13 @@ function renderChampBanner(roster){
   const champ = roster.find(p=>p.rank===1);
   const tied = roster.filter(p=>p.pts===champ.pts && p!==champ);
   const runners = roster.filter(p=>p.rank>1).slice(0,2);
-  const tb = champ.tiebreakWin && tied.length
-    ? `<div class="cb-note">Tied with ${tied.map(t=>t.name.replace(/ \(.*\)/,'')).join(' &amp; ')} at ${champ.pts} points &mdash; won the tiebreaker by picking <b>${SEC_CHAMPION}</b> to win the SEC Championship.</div>` : '';
+  const tb = `<div class="cb-note">${champ.gamePts} game points + <b>${champ.champPts} SEC Champion bonus</b> for picking ${SEC_CHAMPION}${tied.length?' &mdash; tied with '+tied.map(t=>t.name.replace(/ \(.*\)/,'')).join(' &amp; '):''}.</div>`;
   el.innerHTML = `<div class="champ-banner">
     <div class="cb-trophy">&#127942;</div>
     <div class="cb-body">
       <div class="cb-tag">2026 Palmer Family Pick'em Champion</div>
       <div class="cb-name">${champ.name}</div>
-      <div class="cb-stats">${champ.pts} correct picks &middot; ${champ.record} record</div>
+      <div class="cb-stats">${champ.pts} total points &middot; ${champ.record} in games</div>
       ${tb}
       <div class="cb-runners">${runners.map(r=>`<span>${r.rank===2?'&#129352;':'&#129353;'} ${r.name} &middot; ${r.pts}</span>`).join('')}</div>
     </div></div>`;
@@ -1155,7 +1152,7 @@ function renderStandingsTable(){
   const table = document.getElementById('standingsTable');
   let head = `<tr>
     <th class="sticky1">Rank</th><th class="sticky2">Player</th>
-    <th>Total<br>Points</th><th>Games</th><th>Champ<br>Pick</th>`;
+    <th>Total<br>Points</th><th>Games</th><th>Game<br>Pts</th><th>Champ<br>Pts</th><th>Champ<br>Pick</th>`;
   for(let w=1; w<=TOTAL_WEEKS; w++) head += `<th class="wk">Wk ${w}<br>Rank</th>`;
   head += `<th>Percentile</th><th>% Poss.<br>Points</th><th>W-L</th></tr>`;
 
@@ -1188,6 +1185,8 @@ function renderStandingsTable(){
       <td class="sticky2"><div class="pl-name"><a href="javascript:void(0)" onclick="goToScorecard('${p.name.replace(/'/g,"\\'")}')" class="pl-name-link">${p.name}</a></div><div class="pl-team">${p.team}</div></td>
       <td><span class="tot-pts">${p.pts}</span></td>
       <td>${games}</td>
+      <td>${p.gamePts!==undefined?p.gamePts:p.pts}</td>
+      <td style="font-weight:700;color:${p.champPts?'var(--green)':'var(--muted)'};">${p.champPts?'+'+p.champPts:(p.champPts===0?'0':'\u2013')}</td>
       <td><span class="champ-chip" style="background:${champColor}">${champPicks[p.name]||'\u2013'}${champPicks[p.name]===SEC_CHAMPION?' &#10003;':''}</span></td>
       ${weekCells}
       <td class="pct-cell">${percentile}</td>
@@ -1549,7 +1548,7 @@ function buildStories(){
   }
   stories.push(SEASON_COMPLETE ? {
     tag:`Season champion`, headline:`${leader.name} wins the 2026 Palmer Pick'em`,
-    body:`${leader.pts} points and a ${leader.record} record to take the title${leader.tiebreakWin?` &mdash; edging a tie at the top on the SEC Champion tiebreaker (${SEC_CHAMPION})`:''}.`
+    body:`${leader.pts} points (${leader.gamePts} game points + ${leader.champPts} SEC Champion bonus for picking ${SEC_CHAMPION}).`
   } : {
     tag:`Championship race`, headline:`${leader.name} holds the top spot`,
     body:`${leader.pts} points and a ${leader.record} record &mdash; the field is chasing, but no one's caught up yet.`
